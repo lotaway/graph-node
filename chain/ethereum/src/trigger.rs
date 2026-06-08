@@ -3,7 +3,7 @@ use graph::abi;
 use graph::blockchain::MappingTriggerTrait;
 use graph::blockchain::TriggerData;
 use graph::components::ethereum::AnyTransaction;
-use graph::components::ethereum::AnyTransactionReceiptBare as AlloyTransactionReceipt;
+use graph::components::ethereum::StoreTransactionReceipt;
 use graph::data::subgraph::API_VERSION_0_0_2;
 use graph::data::subgraph::API_VERSION_0_0_6;
 use graph::data::subgraph::API_VERSION_0_0_7;
@@ -43,7 +43,7 @@ pub enum MappingTrigger {
         transaction: Arc<AnyTransaction>,
         log: Arc<Log>,
         params: Vec<abi::DynSolParam>,
-        receipt: Option<Arc<AlloyTransactionReceipt>>,
+        receipt: Option<Arc<StoreTransactionReceipt>>,
         calls: Vec<DeclaredCall>,
     },
     Call {
@@ -232,13 +232,13 @@ impl ToAscPtr for MappingTrigger {
 #[derive(Clone, Debug)]
 pub struct LogPosition {
     pub index: usize,
-    pub receipt: Arc<AlloyTransactionReceipt>,
+    pub receipt: Arc<StoreTransactionReceipt>,
     pub requires_transaction_receipt: bool,
 }
 
 #[derive(Clone, Debug)]
 pub enum LogRef {
-    FullLog(Arc<Log>, Option<Arc<AlloyTransactionReceipt>>),
+    FullLog(Arc<Log>, Option<Arc<StoreTransactionReceipt>>),
     LogPosition(LogPosition),
 }
 
@@ -256,7 +256,7 @@ impl LogRef {
     /// For `LogPosition` variants, only returns the receipt if the
     /// `requires_transaction_receipt` flag is true, otherwise returns None
     /// even though the receipt is stored internally.
-    pub fn receipt(&self) -> Option<&Arc<AlloyTransactionReceipt>> {
+    pub fn receipt(&self) -> Option<&Arc<StoreTransactionReceipt>> {
         match self {
             LogRef::FullLog(_, receipt) => receipt.as_ref(),
             LogRef::LogPosition(pos) => {

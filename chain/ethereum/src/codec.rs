@@ -10,6 +10,7 @@ use graph::{
     },
     components::ethereum::{
         AnyBlock, AnyHeader, AnyRpcHeader, AnyTransactionReceiptBare, AnyTxEnvelope,
+        StoreTransactionReceipt,
     },
     prelude::{
         BlockNumber, Error, EthereumBlock, EthereumBlockWithCalls, EthereumCall,
@@ -581,7 +582,7 @@ impl TryInto<EthereumBlockWithCalls> for &Block {
     fn try_into(self) -> Result<EthereumBlockWithCalls, Self::Error> {
         let alloy_block: AnyBlock = self.try_into()?;
 
-        let transaction_receipts = self
+        let transaction_receipts: Vec<Arc<StoreTransactionReceipt>> = self
             .transaction_traces
             .iter()
             .filter_map(|t| transaction_trace_to_alloy_txn_reciept(t, self).transpose())
@@ -589,7 +590,7 @@ impl TryInto<EthereumBlockWithCalls> for &Block {
             .into_iter()
             // Transaction receipts will be shared along the code, so we put them into an
             // Arc here to avoid excessive cloning.
-            .map(Arc::new)
+            .map(|r| Arc::new(StoreTransactionReceipt::from(r)))
             .collect();
 
         #[allow(unreachable_code)]

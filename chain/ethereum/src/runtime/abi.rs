@@ -5,6 +5,7 @@ use crate::trigger::{
 use anyhow::anyhow;
 use async_trait::async_trait;
 use graph::abi;
+use graph::components::ethereum::StoreTransactionReceipt;
 use graph::prelude::alloy;
 use graph::prelude::alloy::consensus::TxReceipt;
 use graph::prelude::alloy::network::ReceiptResponse;
@@ -711,6 +712,79 @@ impl ToAscObj<AscEthereumTransactionReceipt>
             status,
             root: asc_new_or_null(heap, &self.state_root(), gas).await?,
             logs_bloom: asc_new(heap, self.inner.bloom().as_slice(), gas).await?,
+        })
+    }
+}
+
+#[async_trait]
+impl ToAscObj<AscEthereumTransactionReceipt> for StoreTransactionReceipt {
+    async fn to_asc_obj<H: AscHeap + ?Sized>(
+        &self,
+        heap: &mut H,
+        gas: &GasCounter,
+    ) -> Result<AscEthereumTransactionReceipt, HostExportError> {
+        let status = if self.root.is_some() {
+            // Pre-EIP-658 (pre-Byzantium) receipt: status is unknown
+            AscPtr::null()
+        } else {
+            asc_new(heap, &BigInt::from(self.status as u64), gas).await?
+        };
+        Ok(AscEthereumTransactionReceipt {
+            transaction_hash: asc_new(heap, &self.transaction_hash, gas).await?,
+            transaction_index: asc_new(heap, &BigInt::from(self.transaction_index), gas).await?,
+            block_hash: asc_new_or_null(heap, &self.block_hash, gas).await?,
+            block_number: asc_new_or_null_u64(heap, &self.block_number, gas).await?,
+            cumulative_gas_used: asc_new(heap, &BigInt::from(self.cumulative_gas_used), gas)
+                .await?,
+            gas_used: asc_new(heap, &BigInt::from(self.gas_used), gas).await?,
+            contract_address: asc_new_or_null(heap, &self.contract_address, gas).await?,
+            logs: asc_new(heap, &self.logs(), gas).await?,
+            status,
+            root: asc_new_or_null(heap, &self.root, gas).await?,
+            logs_bloom: asc_new(heap, self.logs_bloom.as_slice(), gas).await?,
+        })
+    }
+}
+
+#[async_trait]
+impl<'a, T, B> ToAscObj<AscEthereumEvent_0_0_7<T, B>>
+    for (EthereumEventData<'a>, Option<&StoreTransactionReceipt>)
+where
+    T: AscType + AscIndexId + Send,
+    B: AscType + AscIndexId + Send,
+    EthereumTransactionData<'a>: ToAscObj<T>,
+    EthereumBlockData<'a>: ToAscObj<B>,
+    StoreTransactionReceipt: ToAscObj<AscEthereumTransactionReceipt>,
+{
+    async fn to_asc_obj<H: AscHeap + ?Sized>(
+        &self,
+        heap: &mut H,
+        gas: &GasCounter,
+    ) -> Result<AscEthereumEvent_0_0_7<T, B>, HostExportError> {
+        let (event_data, optional_receipt) = self;
+        let AscEthereumEvent {
+            address,
+            log_index,
+            transaction_log_index,
+            log_type,
+            block,
+            transaction,
+            params,
+        } = event_data.to_asc_obj(heap, gas).await?;
+        let receipt = if let Some(receipt_data) = optional_receipt {
+            asc_new(heap, receipt_data, gas).await?
+        } else {
+            AscPtr::null()
+        };
+        Ok(AscEthereumEvent_0_0_7 {
+            address,
+            log_index,
+            transaction_log_index,
+            log_type,
+            block,
+            transaction,
+            params,
+            receipt,
         })
     }
 }

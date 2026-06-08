@@ -9,7 +9,7 @@
 use super::schema::{LogEvent, TestFile};
 use anyhow::{Context, Result, anyhow, ensure};
 use graph::blockchain::block_stream::BlockWithTriggers;
-use graph::components::ethereum::AnyTransactionReceiptBare;
+use graph::components::ethereum::StoreTransactionReceipt;
 use graph::prelude::alloy::consensus::{Eip658Value, Receipt, ReceiptWithBloom};
 use graph::prelude::alloy::dyn_abi::{DynSolType, DynSolValue};
 use graph::prelude::alloy::json_abi::Event;
@@ -148,7 +148,7 @@ fn build_receipts_by_tx(
     block_number: u64,
     block_hash: B256,
     event_logs: &[(B256, Arc<Log>)],
-) -> HashMap<B256, Arc<AnyTransactionReceiptBare>> {
+) -> HashMap<B256, Arc<StoreTransactionReceipt>> {
     // Collect logs per tx_hash, preserving insertion order for tx_index.
     let mut tx_order: Vec<B256> = Vec::new();
     let mut logs_by_tx: HashMap<B256, Vec<Log>> = HashMap::new();
@@ -161,38 +161,26 @@ fn build_receipts_by_tx(
         entry.push((**log).clone());
     }
 
-    let mut receipts: HashMap<B256, Arc<AnyTransactionReceiptBare>> =
+    let mut receipts: HashMap<B256, Arc<StoreTransactionReceipt>> =
         HashMap::with_capacity(tx_order.len());
 
     for (tx_index, tx_hash) in tx_order.into_iter().enumerate() {
         let logs = logs_by_tx.remove(&tx_hash).unwrap_or_default();
 
-        let core_receipt = Receipt {
-            status: Eip658Value::Eip658(true),
-            cumulative_gas_used: 21_000,
-            logs,
-        };
+        let bloom = logs.iter().map(|l| &l.inner).collect::<Bloom>();
 
-        let receipt_with_bloom = ReceiptWithBloom::new(core_receipt, Bloom::default());
-
-        let any_envelope = AnyReceiptEnvelope {
-            inner: receipt_with_bloom,
-            r#type: 2,
-        };
-
-        let receipt = TransactionReceipt {
+        let receipt = StoreTransactionReceipt {
             transaction_hash: tx_hash,
-            transaction_index: Some(tx_index as u64),
+            transaction_index: tx_index as u64,
             block_hash: Some(block_hash),
             block_number: Some(block_number),
             gas_used: 21_000,
-            from: Address::ZERO,
-            to: None,
-            effective_gas_price: 0,
-            blob_gas_used: None,
-            blob_gas_price: None,
+            cumulative_gas_used: 21_000,
             contract_address: None,
-            inner: any_envelope,
+            logs,
+            status: true,
+            root: None,
+            logs_bloom: bloom,
         };
 
         receipts.insert(tx_hash, Arc::new(receipt));

@@ -18,6 +18,7 @@ use crate::{
 };
 
 use super::json_patch;
+use super::store_receipt::StoreTransactionReceipt;
 
 pub type AnyTransaction = Transaction<AnyTxEnvelope>;
 pub type AnyBlock = Block<AnyTransaction, Header<AnyHeader>>;
@@ -191,7 +192,7 @@ impl EthereumBlockWithCalls {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct EthereumBlock {
     pub block: Arc<LightEthereumBlock>,
-    pub transaction_receipts: Vec<Arc<AnyTransactionReceiptBare>>,
+    pub transaction_receipts: Vec<Arc<StoreTransactionReceipt>>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

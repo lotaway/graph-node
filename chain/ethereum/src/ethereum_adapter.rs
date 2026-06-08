@@ -1391,7 +1391,7 @@ impl EthereumAdapterTrait for EthereumAdapter {
         .await
         .map(|transaction_receipts| EthereumBlock {
             block: Arc::new(LightEthereumBlock::new(block)),
-            transaction_receipts,
+            transaction_receipts: filter_and_convert_receipts(transaction_receipts),
         })
     }
 
@@ -2594,9 +2594,13 @@ async fn get_logs_and_transactions(
     // Associate each log with its receipt, when possible
     let mut log_triggers = Vec::new();
     for log in logs.into_iter() {
-        let optional_receipt = log
-            .transaction_hash
-            .and_then(|txn| transaction_receipts_by_hash.get(&txn).cloned());
+        let optional_receipt = log.transaction_hash.and_then(|txn| {
+            transaction_receipts_by_hash.get(&txn).cloned().map(|r| {
+                Arc::new(StoreTransactionReceipt::from(
+                    AnyTransactionReceiptBare::clone(&r),
+                ))
+            })
+        });
 
         let value = EthereumTrigger::Log(LogRef::FullLog(Arc::new(log), optional_receipt));
         log_triggers.push(value);
