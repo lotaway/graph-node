@@ -8,6 +8,8 @@ FROM golang:bookworm AS envsubst
 
 # v1.2.0
 ARG ENVSUBST_COMMIT_SHA=16035fe3571ad42c7796bf554f978bb2df64231b
+# For China Mainland users
+RUN go env -w GO111MODULE=on && go env -w GOPROXY=https://goproxy.cn,direct
 # We ship `envsubst` with the final image to facilitate env. var. templating in
 # the configuration file.
 RUN go install github.com/a8m/envsubst/cmd/envsubst@$ENVSUBST_COMMIT_SHA \
@@ -22,9 +24,25 @@ ARG TAG_NAME=unknown
 
 ADD . /graph-node
 
-RUN apt-get update && apt-get install -y cmake protobuf-compiler
+# Start - For China Mainland users
+COPY ./docker/sources.list /etc/apt/sources.list
+RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/debian.sources
+# End - For China Mainland users
+
+RUN apt-get update \
+    && apt-get install -y cmake protobuf-compiler
+
+# Start - For China Mainland users
+ENV RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static
+ENV RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup
+ENV CARGO_HTTP_RETRY=3
+ENV CARGO_HTTP_TIMEOUT=60
+RUN mkdir -p /root/.cargo
+COPY ./docker/.cargo/config.toml /root/.cargo/config.toml
+# End - For China Mainland users
 
 RUN cd /graph-node \
+    && find . -name "Cargo.lock" -delete \
     && RUSTFLAGS="-g -C force-frame-pointers=yes" cargo build --release --package graph-node \
     && cp target/release/graph-node /usr/local/bin/graph-node \
     && cp target/release/graphman /usr/local/bin/graphman \
@@ -86,19 +104,31 @@ EXPOSE 8020
 # Indexing status port
 EXPOSE 8030
 
+# Start - For China Mainland users
+COPY ./docker/sources.list /etc/apt/sources.list
+RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/debian.sources
+# End - For China Mainland users
 RUN apt-get update \
-    && apt-get install -y libpq-dev ca-certificates netcat-openbsd
+    && apt-get install -y --no-install-recommends ca-certificates && \
+    update-ca-certificates --fresh && \
+    apt-get install -y libpq-dev \
+    netcat-openbsd
 
 ADD docker/wait_for docker/start /usr/local/bin/
 COPY --from=graph-node-build /usr/local/bin/graph-node /usr/local/bin/graphman /usr/local/bin/
 COPY --from=graph-node-build /etc/image-info /etc/image-info
 COPY --from=envsubst /go/bin/envsubst /usr/local/bin/
 COPY docker/Dockerfile /Dockerfile
+RUN chmod +x /usr/local/bin/start
 CMD ["start"]
 
 # Debug and profiling image
 # Build with: docker build --target graph-node-debug -f docker/Dockerfile .
 FROM graph-node AS graph-node-debug
+# Start - For China Mainland users
+COPY ./docker/sources.list /etc/apt/sources.list
+RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/debian.sources
+# End - For China Mainland users
 COPY --from=graph-node-build /usr/local/bin/graph-node-debug /usr/local/bin/graph-node
 COPY --from=graph-node-build /usr/local/bin/graphman-debug /usr/local/bin/graphman
 RUN apt-get update \

@@ -39,3 +39,6 @@ logfile
 # Local claude settings
 .claude/settings.local.json
 .claude/ralph-loop.local.md
+
+# Ignore Cargo.lock files
+Cargo.lock
